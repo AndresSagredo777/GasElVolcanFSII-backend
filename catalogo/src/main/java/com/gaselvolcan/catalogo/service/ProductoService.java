@@ -41,6 +41,7 @@ public class ProductoService {
                 .orElseThrow(() -> new ProductoNoEncontradoException(id));
     }
 
+    @Transactional
     public Producto crear(ProductoRequest datos) {
         validarOferta(datos);
         Producto producto = new Producto();
@@ -48,6 +49,7 @@ public class ProductoService {
         return repository.save(producto);
     }
 
+    @Transactional
     public Producto actualizar(Long id, ProductoRequest datos) {
         validarOferta(datos);
         Producto producto = buscar(id);
@@ -55,6 +57,20 @@ public class ProductoService {
         return repository.save(producto);
     }
 
+    @Transactional
+    public Producto ajustarStock(Long id, int delta) {
+        Producto producto = repository.buscarPorIdParaActualizar(id)
+                .orElseThrow(() -> new ProductoNoEncontradoException(id));
+
+        int nuevoStock = producto.getStock() + delta;
+        if (nuevoStock < 0) {
+            throw new IllegalArgumentException("Stock insuficiente para el producto: " + producto.getNombre());
+        }
+        producto.setStock(nuevoStock);
+        return repository.save(producto);
+    }
+
+    @Transactional
     public void eliminar(Long id) {
         repository.delete(buscar(id));
     }
