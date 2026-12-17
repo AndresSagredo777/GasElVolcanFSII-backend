@@ -16,7 +16,7 @@ public class SwaggerConfig {
     OpenAPI catalogoOpenApi() {
         return new OpenAPI().info(new Info()
                 .title("Gas El Volcan - API de Catálogo")
-                .description("Consulta y administración de productos del catálogo.")
+                .description("Consulta y administración de productos e inventario.")
                 .version("1.0.0"));
     }
 }

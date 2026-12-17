@@ -7,8 +7,8 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.gaselvolcan.pago.client.CatalogoClient;
-import com.gaselvolcan.pago.client.PedidoCatalogo;
+import com.gaselvolcan.pago.client.PedidoClient;
+import com.gaselvolcan.pago.client.PedidoRemoto;
 import com.gaselvolcan.pago.dto.CrearPagoRequest;
 import com.gaselvolcan.pago.dto.PagoResponse;
 import com.gaselvolcan.pago.exception.PagoConflictoException;
@@ -22,11 +22,11 @@ import com.gaselvolcan.pago.repository.PagoRepository;
 public class PagoService {
 
     private final PagoRepository pagos;
-    private final CatalogoClient catalogo;
+    private final PedidoClient pedidos;
 
-    public PagoService(PagoRepository pagos, CatalogoClient catalogo) {
+    public PagoService(PagoRepository pagos, PedidoClient pedidos) {
         this.pagos = pagos;
-        this.catalogo = catalogo;
+        this.pedidos = pedidos;
     }
 
     @Transactional
@@ -35,7 +35,7 @@ public class PagoService {
             String authorization,
             CrearPagoRequest request,
             boolean administrador) {
-        PedidoCatalogo pedido = catalogo.obtenerPedido(request.pedidoId(), authorization);
+        PedidoRemoto pedido = pedidos.obtenerPedido(request.pedidoId(), authorization);
 
         if (!administrador && !pedido.correoCliente().equalsIgnoreCase(correoCliente)) {
             throw new PagoNoEncontradoException(pedido.id());
@@ -82,7 +82,7 @@ public class PagoService {
             return respuesta(pago);
         }
 
-        catalogo.actualizarPago(pedido.id(), true, pago.getReferencia());
+        pedidos.actualizarPago(pedido.id(), true, pago.getReferencia());
         pago.setEstado(EstadoPago.APROBADO);
         pago.setActualizadoEn(LocalDateTime.now());
         return respuesta(pago);
@@ -122,7 +122,7 @@ public class PagoService {
             throw new PagoConflictoException("Solo se pueden confirmar pagos pendientes");
         }
 
-        catalogo.actualizarPago(pago.getPedidoId(), true, pago.getReferencia());
+        pedidos.actualizarPago(pago.getPedidoId(), true, pago.getReferencia());
         pago.setEstado(EstadoPago.APROBADO);
         pago.setActualizadoEn(LocalDateTime.now());
         return respuesta(pago);
@@ -135,7 +135,7 @@ public class PagoService {
             throw new PagoConflictoException("Solo se pueden reembolsar pagos aprobados");
         }
 
-        catalogo.actualizarPago(pago.getPedidoId(), false, null);
+        pedidos.actualizarPago(pago.getPedidoId(), false, null);
         pago.setEstado(EstadoPago.REEMBOLSADO);
         pago.setActualizadoEn(LocalDateTime.now());
         return respuesta(pago);

@@ -44,17 +44,12 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/doc/**",
                                 "/v3/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/productos/interno/**").hasRole("SERVICE")
                         .requestMatchers(HttpMethod.GET, "/api/productos/**").permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/productos/*/stock").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/productos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/productos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/productos/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/pedidos").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/pedidos/mis-pedidos").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/pedidos").hasAnyRole("ADMIN", "VENDEDOR")
-                        .requestMatchers(HttpMethod.GET, "/api/pedidos/*").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/pedidos/*/pago").hasRole("SERVICE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/pedidos/*/estado").hasAnyRole("ADMIN", "VENDEDOR")
                         .anyRequest().denyAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(errors -> errors

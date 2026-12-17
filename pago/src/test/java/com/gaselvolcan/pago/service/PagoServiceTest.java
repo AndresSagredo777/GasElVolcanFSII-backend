@@ -20,8 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.gaselvolcan.pago.client.CatalogoClient;
-import com.gaselvolcan.pago.client.PedidoCatalogo;
+import com.gaselvolcan.pago.client.PedidoClient;
+import com.gaselvolcan.pago.client.PedidoRemoto;
 import com.gaselvolcan.pago.dto.CrearPagoRequest;
 import com.gaselvolcan.pago.dto.PagoResponse;
 import com.gaselvolcan.pago.exception.PagoConflictoException;
@@ -38,19 +38,19 @@ class PagoServiceTest {
     private PagoRepository pagos;
 
     @Mock
-    private CatalogoClient catalogo;
+    private PedidoClient pedidos;
 
     private PagoService service;
 
     @BeforeEach
     void setUp() {
-        service = new PagoService(pagos, catalogo);
+        service = new PagoService(pagos, pedidos);
     }
 
     @Test
     void dejaPagoEnEfectivoPendienteSinMarcarElPedido() {
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
         when(pagos.findByPedidoId(7L)).thenReturn(Optional.empty());
         when(pagos.saveAndFlush(any(Pago.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -60,13 +60,13 @@ class PagoServiceTest {
         assertEquals(EstadoPago.PENDIENTE, res.estado());
         assertEquals(MetodoPago.EFECTIVO, res.metodoPago());
         assertEquals(22_000L, res.monto());
-        verify(catalogo, never()).actualizarPago(anyLong(), anyBoolean(), any());
+        verify(pedidos, never()).actualizarPago(anyLong(), anyBoolean(), any());
     }
 
     @Test
     void apruebaPagoElectronicoyMarcaElPedido() {
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
         when(pagos.findByPedidoId(7L)).thenReturn(Optional.empty());
         when(pagos.saveAndFlush(any(Pago.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -75,7 +75,7 @@ class PagoServiceTest {
 
         assertEquals(EstadoPago.APROBADO, res.estado());
         assertEquals(MetodoPago.DEBITO, res.metodoPago());
-        verify(catalogo).actualizarPago(eq(7L), eq(true), anyString());
+        verify(pedidos).actualizarPago(eq(7L), eq(true), anyString());
     }
 
     @Test
@@ -89,8 +89,8 @@ class PagoServiceTest {
         existente.setEstado(EstadoPago.PENDIENTE);
         existente.setReferencia("PAG-1");
         existingTimestamps(existente);
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "ana@test.cl", "RECIBIDO", 22_000L, false));
         when(pagos.findByPedidoId(7L)).thenReturn(Optional.of(existente));
 
         PagoResponse res = service.procesar(
@@ -102,8 +102,8 @@ class PagoServiceTest {
 
     @Test
     void rechazaPagoDePedidoCancelado() {
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "ana@test.cl", "CANCELADO", 22_000L, false));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "ana@test.cl", "CANCELADO", 22_000L, false));
 
         assertThrows(PagoConflictoException.class, () -> service.procesar(
                 "ana@test.cl", "Bearer token", new CrearPagoRequest(7L, "DEBITO"), false));
@@ -112,8 +112,8 @@ class PagoServiceTest {
 
     @Test
     void rechazaPagoDePedidoYaPagado() {
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "ana@test.cl", "RECIBIDO", 22_000L, true));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "ana@test.cl", "RECIBIDO", 22_000L, true));
 
         assertThrows(PagoConflictoException.class, () -> service.procesar(
                 "ana@test.cl", "Bearer token", new CrearPagoRequest(7L, "DEBITO"), false));
@@ -121,8 +121,8 @@ class PagoServiceTest {
 
     @Test
     void noPermitePagarPedidoAjeno() {
-        when(catalogo.obtenerPedido(7L, "Bearer token"))
-                .thenReturn(new PedidoCatalogo(7L, "otro@test.cl", "RECIBIDO", 22_000L, false));
+        when(pedidos.obtenerPedido(7L, "Bearer token"))
+                .thenReturn(new PedidoRemoto(7L, "otro@test.cl", "RECIBIDO", 22_000L, false));
 
         assertThrows(PagoNoEncontradoException.class, () -> service.procesar(
                 "ana@test.cl", "Bearer token", new CrearPagoRequest(7L, "DEBITO"), false));
@@ -136,7 +136,7 @@ class PagoServiceTest {
         PagoResponse res = service.confirmar(1L, "ana@test.cl", false);
 
         assertEquals(EstadoPago.APROBADO, res.estado());
-        verify(catalogo).actualizarPago(7L, true, "PAG-1");
+        verify(pedidos).actualizarPago(7L, true, "PAG-1");
     }
 
     @Test
@@ -147,7 +147,7 @@ class PagoServiceTest {
         PagoResponse res = service.reembolsar(1L);
 
         assertEquals(EstadoPago.REEMBOLSADO, res.estado());
-        verify(catalogo).actualizarPago(7L, false, null);
+        verify(pedidos).actualizarPago(7L, false, null);
     }
 
     @Test
