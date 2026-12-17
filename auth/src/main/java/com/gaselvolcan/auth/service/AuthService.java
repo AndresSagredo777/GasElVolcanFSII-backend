@@ -12,7 +12,7 @@ import com.gaselvolcan.auth.model.Usuario;
 import com.gaselvolcan.auth.repository.AuthRepository;
 import com.gaselvolcan.auth.security.JwtService;
 
-@Service 
+@Service
 public class AuthService {
     private final AuthRepository usuarios;
     private final PasswordEncoder encoder;
@@ -28,10 +28,10 @@ public class AuthService {
     public LoginResponse login(LoginRequest request) {
         String correo = request.correo().trim().toLowerCase(java.util.Locale.ROOT);
         Usuario usuario = usuarios.findByCorreo(correo)
-        .orElseThrow(() -> new BadCredentialsException("Credenciales inválidas"));
+                .orElseThrow(() -> new BadCredentialsException("Credenciales inválidas"));
 
         if (!encoder.matches(request.password(), usuario.getPassword())) {
-        throw new BadCredentialsException("Credenciales inválidas");
+            throw new BadCredentialsException("Credenciales inválidas");
         }
 
         return respuesta(usuario);
@@ -56,7 +56,13 @@ public class AuthService {
     }
 
     private LoginResponse respuesta(Usuario usuario) {
-        return new LoginResponse(jwt.generar(usuario), usuario.getCorreo(), usuario.getNombre(), usuario.getRol());
+        return new LoginResponse(
+                jwt.generar(usuario),
+                usuario.getCorreo(),
+                usuario.getNombre(),
+                usuario.getTelefono(),
+                usuario.getDireccion(),
+                usuario.getRol());
     }
 
     private String limpiar(String valor) {

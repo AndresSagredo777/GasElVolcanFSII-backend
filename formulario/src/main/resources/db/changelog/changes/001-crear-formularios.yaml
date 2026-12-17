@@ -1,0 +1,44 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-crear-mensajes-contacto
+      author: gaselvolcan
+      changes:
+        - createTable:
+            tableName: mensajes_contacto
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: nombre
+                  type: varchar(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: asunto
+                  type: varchar(150)
+              - column:
+                  name: mensaje
+                  type: varchar(2000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: leido
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: creado_en
+                  type: datetime
+                  constraints:
+                    nullable: false
