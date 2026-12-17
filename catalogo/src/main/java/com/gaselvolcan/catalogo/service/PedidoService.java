@@ -1,5 +1,6 @@
 package com.gaselvolcan.catalogo.service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.gaselvolcan.catalogo.dto.ActualizarEstadoPedidoRequest;
+import com.gaselvolcan.catalogo.dto.ActualizarPagoPedidoRequest;
 import com.gaselvolcan.catalogo.dto.CrearPedidoRequest;
 import com.gaselvolcan.catalogo.dto.LineaPedidoRequest;
 import com.gaselvolcan.catalogo.dto.PedidoResponse;
@@ -84,7 +86,8 @@ public class PedidoService {
 
     @Transactional(readOnly = true)
     public List<PedidoResponse> listarDelCliente(String correoCliente) {
-        return pedidos.findByCorreoClienteOrderByCreadoEnDesc(correoCliente).stream().map(this::convertir).toList();
+        return pedidos.findByCorreoClienteOrderByCreadoEnDesc(correoCliente)
+                .stream().map(this::convertir).toList();
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +107,9 @@ public class PedidoService {
         if (!transicionPermitida(actual, nuevo)) {
             throw new PedidoConflictoException("No se permite cambiar el estado " + actual + " a " + nuevo);
         }
+        if (nuevo == EstadoPedido.CANCELADO && pedido.isPagado()) {
+            throw new PedidoConflictoException("No se puede cancelar un pedido pagado; primero reembolse el pago");
+        }
 
         if (nuevo == EstadoPedido.CANCELADO) {
             for (DetallePedido detalle : pedido.getDetalles()) {
@@ -112,6 +118,33 @@ public class PedidoService {
             }
         }
         pedido.setEstado(nuevo);
+        return convertir(pedido);
+    }
+
+    @Transactional
+    public PedidoResponse actualizarPago(Long id, ActualizarPagoPedidoRequest request) {
+        Pedido pedido = buscarEntidad(id);
+        if (Boolean.TRUE.equals(request.pagado())) {
+            if (pedido.getEstado() == EstadoPedido.CANCELADO) {
+                throw new PedidoConflictoException("No se puede pagar un pedido cancelado");
+            }
+            if (pedido.isPagado()) {
+                if (Objects.equals(pedido.getReferenciaPago(), request.referenciaPago())) {
+                    return convertir(pedido);
+                }
+                throw new PedidoConflictoException("El pedido ya está pagado");
+            }
+            if (request.referenciaPago() == null || request.referenciaPago().isBlank()) {
+                throw new IllegalArgumentException("La referencia de pago es obligatoria");
+            }
+            pedido.setPagado(true);
+            pedido.setPagadoEn(LocalDateTime.now());
+            pedido.setReferenciaPago(request.referenciaPago().trim());
+        } else if (pedido.isPagado()) {
+            pedido.setPagado(false);
+            pedido.setPagadoEn(null);
+            pedido.setReferenciaPago(null);
+        }
         return convertir(pedido);
     }
 
@@ -139,6 +172,6 @@ public class PedidoService {
                 .toList();
         return new PedidoResponse(pedido.getId(), pedido.getCorreoCliente(), pedido.getNombreDestinatario(),
                 pedido.getTelefono(), pedido.getDireccion(), pedido.getEstado(), pedido.getTotal(),
-                pedido.getCreadoEn(), lineas);
+                pedido.getCreadoEn(), lineas, pedido.isPagado(), pedido.getPagadoEn(), pedido.getReferenciaPago());
     }
 }

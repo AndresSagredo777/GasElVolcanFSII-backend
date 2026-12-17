@@ -6,47 +6,41 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.gaselvolcan.auth.client.UsuarioRemoto;
+import com.gaselvolcan.auth.client.UsuariosClient;
 import com.gaselvolcan.auth.dto.LoginRequest;
 import com.gaselvolcan.auth.dto.LoginResponse;
 import com.gaselvolcan.auth.dto.RegistroRequest;
-import com.gaselvolcan.auth.model.Usuario;
-import com.gaselvolcan.auth.repository.AuthRepository;
 import com.gaselvolcan.auth.security.JwtService;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
     @Mock
-    private AuthRepository usuarios;
+    private UsuariosClient usuarios;
 
     @Mock
     private JwtService jwt;
 
-    private PasswordEncoder encoder;
     private AuthService service;
 
     @BeforeEach
     void setUp() {
-        encoder = new BCryptPasswordEncoder();
-        service = new AuthService(usuarios, encoder, jwt);
+        service = new AuthService(usuarios, jwt);
     }
 
     @Test
     void loginExitosoRetornaTokenYDatos() {
-        Usuario u = new Usuario(1L, "ana@test.cl", "Ana", "912345678", "Calle 1", encoder.encode("clave123"), "USER");
-        when(usuarios.findByCorreo("ana@test.cl")).thenReturn(Optional.of(u));
-        when(jwt.generar(u)).thenReturn("token-falso");
+        UsuarioRemoto usuario = new UsuarioRemoto(1L, "ana@test.cl", "Ana", "912345678", "Calle 1", "USER");
+        when(usuarios.autenticar(new LoginRequest("ana@test.cl", "clave123"))).thenReturn(usuario);
+        when(jwt.generar(1L, "ana@test.cl", "USER")).thenReturn("token-falso");
 
         LoginResponse res = service.login(new LoginRequest("ANA@test.cl", "clave123"));
 
@@ -60,24 +54,25 @@ class AuthServiceTest {
 
     @Test
     void loginClaveIncorrectaLanzaExcepcion() {
-        Usuario u = new Usuario(1L, "ana@test.cl", "Ana", null, null, encoder.encode("clave123"), "USER");
-        when(usuarios.findByCorreo("ana@test.cl")).thenReturn(Optional.of(u));
+        when(usuarios.autenticar(new LoginRequest("ana@test.cl", "otraClave")))
+                .thenThrow(new BadCredentialsException("Credenciales inválidas"));
 
         assertThrows(BadCredentialsException.class,
                 () -> service.login(new LoginRequest("ana@test.cl", "otraClave")));
     }
 
     @Test
-    void registrarCreaUsuarioConRolUser() {
-        when(usuarios.existsByCorreoIgnoreCase("nuevo@test.cl")).thenReturn(false);
-        when(usuarios.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(jwt.generar(any(Usuario.class))).thenReturn("token-registro");
+    void registrarNormalizaCorreoYCreaUsuario() {
+        when(usuarios.registrar(any(RegistroRequest.class)))
+                .thenReturn(new UsuarioRemoto(2L, "nuevo@test.cl", "Nuevo", "987654321", "Av. Principal 10", "USER"));
+        when(jwt.generar(2L, "nuevo@test.cl", "USER")).thenReturn("token-registro");
 
         LoginResponse res = service.registrar(
-                new RegistroRequest("Nuevo", "nuevo@test.cl", "987654321", "Av. Principal 10", "clave1234"));
+                new RegistroRequest("Nuevo", "NUEVO@test.cl", "987654321", "Av. Principal 10", "clave1234"));
 
         assertNotNull(res.token());
         assertEquals("USER", res.rol());
         assertEquals("987654321", res.telefono());
+        assertEquals("nuevo@test.cl", res.correo());
     }
 }

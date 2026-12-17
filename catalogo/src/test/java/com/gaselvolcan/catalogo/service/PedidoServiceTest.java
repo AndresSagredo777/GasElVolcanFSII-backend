@@ -1,7 +1,9 @@
 package com.gaselvolcan.catalogo.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.gaselvolcan.catalogo.dto.ActualizarEstadoPedidoRequest;
+import com.gaselvolcan.catalogo.dto.ActualizarPagoPedidoRequest;
 import com.gaselvolcan.catalogo.dto.CrearPedidoRequest;
 import com.gaselvolcan.catalogo.dto.LineaPedidoRequest;
 import com.gaselvolcan.catalogo.model.DetallePedido;
@@ -45,6 +48,7 @@ class PedidoServiceTest {
 
         assertEquals(22_000L, respuesta.total());
         assertEquals(EstadoPedido.RECIBIDO, respuesta.estado());
+        assertFalse(respuesta.pagado());
         assertEquals(6, producto.getStock());
         assertEquals(11_000, respuesta.productos().getFirst().precioUnitario());
         verify(pedidos).save(any(Pedido.class));
@@ -63,16 +67,8 @@ class PedidoServiceTest {
     @Test
     void cancelarPedidoPrevioAlDespachoRestauraStock() {
         Producto producto = producto(1L, 11_000, 3);
-        Pedido pedido = new Pedido();
-        pedido.setEstado(EstadoPedido.RECIBIDO);
-        pedido.setTotal(22_000L);
-        pedido.setCorreoCliente("cliente@example.com");
-        DetallePedido detalle = new DetallePedido();
-        detalle.setProductoId(1L);
-        detalle.setNombreProducto("Cilindro");
-        detalle.setPrecioUnitario(11_000);
-        detalle.setCantidad(2);
-        detalle.setSubtotal(22_000L);
+        Pedido pedido = pedido(7L, EstadoPedido.RECIBIDO, false);
+        DetallePedido detalle = detalle(1L, 2, 22_000L);
         pedido.agregarDetalle(detalle);
         when(pedidos.findById(7L)).thenReturn(Optional.of(pedido));
         when(productos.buscarPorIdParaActualizar(1L)).thenReturn(Optional.of(producto));
@@ -84,8 +80,40 @@ class PedidoServiceTest {
     }
 
     @Test
+    void noPermiteCancelarPedidoPagado() {
+        Pedido pedido = pedido(7L, EstadoPedido.RECIBIDO, true);
+        when(pedidos.findById(7L)).thenReturn(Optional.of(pedido));
+
+        assertThrows(PedidoConflictoException.class,
+                () -> service.actualizarEstado(7L, new ActualizarEstadoPedidoRequest(EstadoPedido.CANCELADO)));
+    }
+
+    @Test
+    void marcaPedidoComoPagado() {
+        Pedido pedido = pedido(7L, EstadoPedido.RECIBIDO, false);
+        when(pedidos.findById(7L)).thenReturn(Optional.of(pedido));
+
+        var respuesta = service.actualizarPago(7L, new ActualizarPagoPedidoRequest(true, "PAG-1"));
+
+        assertTrue(respuesta.pagado());
+        assertEquals("PAG-1", respuesta.referenciaPago());
+    }
+
+    @Test
+    void reiteraPagoConLaMismaReferencia() {
+        Pedido pedido = pedido(7L, EstadoPedido.RECIBIDO, true);
+        pedido.setReferenciaPago("PAG-1");
+        when(pedidos.findById(7L)).thenReturn(Optional.of(pedido));
+
+        var respuesta = service.actualizarPago(7L, new ActualizarPagoPedidoRequest(true, "PAG-1"));
+
+        assertTrue(respuesta.pagado());
+        assertEquals("PAG-1", respuesta.referenciaPago());
+    }
+
+    @Test
     void noPermiteQueUnClienteConsultePedidoAjeno() {
-        Pedido pedido = new Pedido();
+        Pedido pedido = pedido(7L, EstadoPedido.RECIBIDO, false);
         pedido.setCorreoCliente("dueño@example.com");
         when(pedidos.findById(7L)).thenReturn(Optional.of(pedido));
 
@@ -106,5 +134,25 @@ class PedidoServiceTest {
         producto.setPrecio(precio);
         producto.setStock(stock);
         return producto;
+    }
+
+    private Pedido pedido(Long id, EstadoPedido estado, boolean pagado) {
+        Pedido pedido = new Pedido();
+        pedido.setId(id);
+        pedido.setEstado(estado);
+        pedido.setPagado(pagado);
+        pedido.setTotal(22_000L);
+        pedido.setCorreoCliente("cliente@example.com");
+        return pedido;
+    }
+
+    private DetallePedido detalle(Long productoId, int cantidad, long subtotal) {
+        DetallePedido detalle = new DetallePedido();
+        detalle.setProductoId(productoId);
+        detalle.setNombreProducto("Cilindro");
+        detalle.setPrecioUnitario(11_000);
+        detalle.setCantidad(cantidad);
+        detalle.setSubtotal(subtotal);
+        return detalle;
     }
 }

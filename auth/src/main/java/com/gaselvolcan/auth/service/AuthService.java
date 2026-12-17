@@ -1,68 +1,77 @@
 package com.gaselvolcan.auth.service;
 
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.Locale;
 
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.stereotype.Service;
+
+import com.gaselvolcan.auth.client.UsuarioRemoto;
+import com.gaselvolcan.auth.client.UsuariosClient;
 import com.gaselvolcan.auth.dto.LoginRequest;
 import com.gaselvolcan.auth.dto.LoginResponse;
 import com.gaselvolcan.auth.dto.RegistroRequest;
-import com.gaselvolcan.auth.model.Usuario;
-import com.gaselvolcan.auth.repository.AuthRepository;
+import com.gaselvolcan.auth.dto.TokenValidadoResponse;
 import com.gaselvolcan.auth.security.JwtService;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 
 @Service
 public class AuthService {
-    private final AuthRepository usuarios;
-    private final PasswordEncoder encoder;
+
+    private final UsuariosClient usuarios;
     private final JwtService jwt;
 
-    public AuthService(AuthRepository usuarios, PasswordEncoder encoder, JwtService jwt) {
+    public AuthService(UsuariosClient usuarios, JwtService jwt) {
         this.usuarios = usuarios;
-        this.encoder = encoder;
         this.jwt = jwt;
     }
 
-    @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
-        String correo = request.correo().trim().toLowerCase(java.util.Locale.ROOT);
-        Usuario usuario = usuarios.findByCorreo(correo)
-                .orElseThrow(() -> new BadCredentialsException("Credenciales inválidas"));
-
-        if (!encoder.matches(request.password(), usuario.getPassword())) {
-            throw new BadCredentialsException("Credenciales inválidas");
-        }
-
+        UsuarioRemoto usuario = usuarios.autenticar(
+                new LoginRequest(normalizar(request.correo()), request.password()));
         return respuesta(usuario);
     }
 
-    @Transactional
     public LoginResponse registrar(RegistroRequest request) {
-        String correo = request.correo().trim().toLowerCase(java.util.Locale.ROOT);
-        if (usuarios.existsByCorreoIgnoreCase(correo)) {
-            throw new CorreoYaRegistradoException();
-        }
-
-        Usuario usuario = new Usuario();
-        usuario.setCorreo(correo);
-        usuario.setNombre(request.nombre().trim());
-        usuario.setTelefono(limpiar(request.telefono()));
-        usuario.setDireccion(limpiar(request.direccion()));
-        usuario.setPassword(encoder.encode(request.password()));
-        usuario.setRol("USER");
-        usuario = usuarios.save(usuario);
+        UsuarioRemoto usuario = usuarios.registrar(new RegistroRequest(
+                request.nombre().trim(),
+                normalizar(request.correo()),
+                limpiar(request.telefono()),
+                limpiar(request.direccion()),
+                request.password()));
         return respuesta(usuario);
     }
 
-    private LoginResponse respuesta(Usuario usuario) {
+    public TokenValidadoResponse validar(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new BadCredentialsException("Token inválido");
+        }
+        try {
+            Claims claims = jwt.validar(authorization.substring(7));
+            Number uid = claims.get("uid", Number.class);
+            return new TokenValidadoResponse(
+                    uid == null ? null : uid.longValue(),
+                    claims.getSubject(),
+                    claims.get("rol", String.class),
+                    claims.getExpiration().getTime());
+        } catch (JwtException | IllegalArgumentException error) {
+            throw new BadCredentialsException("Token inválido");
+        }
+    }
+
+    private LoginResponse respuesta(UsuarioRemoto usuario) {
         return new LoginResponse(
-                jwt.generar(usuario),
-                usuario.getCorreo(),
-                usuario.getNombre(),
-                usuario.getTelefono(),
-                usuario.getDireccion(),
-                usuario.getRol());
+                jwt.generar(usuario.id(), usuario.correo(), usuario.rol()),
+                usuario.correo(),
+                usuario.nombre(),
+                usuario.telefono(),
+                usuario.direccion(),
+                usuario.rol());
+    }
+
+    private String normalizar(String correo) {
+        return correo.trim().toLowerCase(Locale.ROOT);
     }
 
     private String limpiar(String valor) {

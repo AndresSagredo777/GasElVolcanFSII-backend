@@ -14,9 +14,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gaselvolcan.catalogo.dto.ActualizarEstadoPedidoRequest;
+import com.gaselvolcan.catalogo.dto.ActualizarPagoPedidoRequest;
 import com.gaselvolcan.catalogo.dto.CrearPedidoRequest;
 import com.gaselvolcan.catalogo.dto.PedidoResponse;
 import com.gaselvolcan.catalogo.service.PedidoService;
+
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 
 @RestController
@@ -58,5 +61,13 @@ public class PedidoController {
             @PathVariable Long id,
             @Valid @RequestBody ActualizarEstadoPedidoRequest request) {
         return service.actualizarEstado(id, request);
+    }
+
+    @PatchMapping("/{id}/pago")
+    @SecurityRequirement(name = "bearerAuth")
+    public PedidoResponse actualizarPago(
+            @PathVariable Long id,
+            @Valid @RequestBody ActualizarPagoPedidoRequest request) {
+        return service.actualizarPago(id, request);
     }
 }

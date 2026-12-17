@@ -18,6 +18,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.gaselvolcan.formulario.security.JwtAuthenticationFilter;
 import com.gaselvolcan.formulario.security.JwtService;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 @Configuration
 public class SecurityConfig {
 
@@ -45,8 +47,10 @@ public class SecurityConfig {
                         .anyRequest().denyAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint((request, response, error) -> response.sendError(401))
-                        .accessDeniedHandler((request, response, error) -> response.sendError(403)))
+                        .authenticationEntryPoint((request, response, error) ->
+                                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, error) ->
+                                response.setStatus(HttpServletResponse.SC_FORBIDDEN)))
                 .build();
     }
 

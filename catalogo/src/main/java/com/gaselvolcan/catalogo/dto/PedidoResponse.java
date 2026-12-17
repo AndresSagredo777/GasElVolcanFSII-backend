@@ -14,7 +14,10 @@ public record PedidoResponse(
         EstadoPedido estado,
         Long total,
         LocalDateTime creadoEn,
-        List<DetallePedidoResponse> productos) {
+        List<DetallePedidoResponse> productos,
+        Boolean pagado,
+        LocalDateTime pagadoEn,
+        String referenciaPago) {
 
     public record DetallePedidoResponse(
             Long productoId,

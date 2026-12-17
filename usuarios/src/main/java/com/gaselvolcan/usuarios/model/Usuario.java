@@ -1,4 +1,4 @@
-package com.gaselvolcan.auth.model;
+package com.gaselvolcan.usuarios.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -11,16 +11,19 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-@AllArgsConstructor 
+@Entity
+@Table(name = "usuarios")
+@Getter
+@Setter
 @NoArgsConstructor
-@Getter @Setter 
-
-@Entity @Table (name = "usuarios")
+@AllArgsConstructor
 public class Usuario {
-    @Id @GeneratedValue (strategy = GenerationType.IDENTITY)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column (nullable = false, unique = true)
+    @Column(nullable = false, unique = true)
     private String correo;
 
     @Column(nullable = false, length = 150)
@@ -32,9 +35,9 @@ public class Usuario {
     @Column(length = 255)
     private String direccion;
 
-    @Column (nullable = false) 
+    @Column(nullable = false)
     private String password;
 
-    @Column (nullable = false)
+    @Column(nullable = false)
     private String rol;
 }

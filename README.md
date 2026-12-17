@@ -1,21 +1,64 @@
 # Gas El Volcán Backend
 
-Backend compuesto por dos servicios Spring Boot:
+Backend de la tienda de distribución de gas, compuesto por cinco microservicios Spring Boot con MySQL/MariaDB y migraciones Liquibase.
 
-- `auth`: registro e inicio de sesión, JWT y perfil básico del cliente.
-- `catalogo`: consulta y administración de productos, creación y seguimiento de pedidos.
+## Arquitectura
+
+| Servicio | Puerto | Base de datos | Responsabilidad |
+| --- | --- | --- | --- |
+| `auth` | 9090 | Sin base de datos | Emite y valida JWT, expone registro y login delegando las cuentas a `usuarios`. |
+| `usuarios` | 9092 | `gaselvolcan_usuarios` | Cuentas, contraseñas, perfiles y roles. También atiende las llamadas internas de `auth`. |
+| `catalogo` | 9091 | `gaselvolcan_catalogo` | Productos, stock, pedidos y estado de pago de cada pedido. |
+| `formulario` | 9093 | `gaselvolcan_formulario` | Recepción y gestión de mensajes de contacto. |
+| `pago` | 9094 | `gaselvolcan_pagos` | Registro, confirmación y reembolso de pagos de pedidos. |
+
+Los cinco servicios comparten `JWT_SECRET` y `JWT_ISSUER`. `auth` emite los tokens de usuario; `usuarios`, `catalogo`, `formulario` y `pago` validan esos tokens localmente. Las llamadas entre servicios usan tokens de servicio de corta duración con rol `SERVICE`, firmados con el mismo secreto.
+
+Flujos entre servicios:
+
+- `auth` consulta a `usuarios` para autenticar credenciales y registrar cuentas.
+- `pago` consulta a `catalogo` para validar el pedido y su monto, y luego actualiza el estado de pago del pedido.
+- `catalogo` no consulta a `pago`; el estado `pagado` del pedido se actualiza mediante el endpoint interno de pago.
 
 ## Configuración local
 
-Ambos servicios usan MariaDB/MySQL y requieren la variable `JWT_SECRET` con el mismo valor Base64. Configura también las credenciales de cada base mediante `AUTH_DB_URL`, `AUTH_DB_USER`, `AUTH_DB_PASSWORD`, `CATALOGO_DB_URL`, `CATALOGO_DB_USER` y `CATALOGO_DB_PASSWORD`.
+Requisitos: Java 21 o superior, MySQL/MariaDB y los Maven Wrapper incluidos en cada carpeta.
 
-El primer administrador se crea solo si se definen `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` al iniciar Auth. Opcionalmente se puede definir `INITIAL_ADMIN_NAME`. No hay una contraseña de administrador predeterminada en el código.
+Cree las bases de datos con los nombres por defecto:
 
-Las migraciones Liquibase agregan automáticamente las columnas de perfil y las tablas de pedidos al iniciar cada servicio. Haz una copia de seguridad antes de aplicar migraciones en una base con datos importantes.
+```sql
+CREATE DATABASE gaselvolcan_usuarios CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE gaselvolcan_catalogo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE gaselvolcan_formulario CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE gaselvolcan_pagos CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
 
-## API de Auth (puerto 8081)
+Variables principales:
 
-- `POST /auth/registro`: crea una cuenta de rol `USER` y devuelve un JWT. Body:
+| Variable | Uso |
+| --- | --- |
+| `JWT_SECRET` | Secreto compartido por todos los servicios. Se recomienda Base64, pero también se acepta Base64URL o texto plano de al menos 32 bytes. Obligatorio. |
+| `JWT_ISSUER` | Emisor de los tokens. Por defecto `gaselvolcan-auth`. |
+| `USUARIOS_DB_URL`, `USUARIOS_DB_USER`, `USUARIOS_DB_PASSWORD` | Conexión de `usuarios`. Si no existen, se usan `AUTH_DB_URL`, `AUTH_DB_USER` y `AUTH_DB_PASSWORD`. |
+| `CATALOGO_DB_URL`, `CATALOGO_DB_USER`, `CATALOGO_DB_PASSWORD` | Conexión de `catalogo`. |
+| `FORMULARIO_DB_URL`, `FORMULARIO_DB_USER`, `FORMULARIO_DB_PASSWORD` | Conexión de `formulario`. |
+| `PAGO_DB_URL`, `PAGO_DB_USER`, `PAGO_DB_PASSWORD` | Conexión de `pago`. |
+| `USUARIOS_SERVICE_URL` | URL de `usuarios` usada por `auth`. Por defecto `http://localhost:9092`. |
+| `CATALOGO_SERVICE_URL` | URL de `catalogo` usada por `pago`. Por defecto `http://localhost:9091`. |
+| `APP_CORS_ALLOWED_ORIGIN` | Origen permitido del frontend. Por defecto `http://localhost:5173`. |
+| `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `INITIAL_ADMIN_NAME` | Administrador inicial de `usuarios`. |
+| `INITIAL_VENDEDOR_EMAIL`, `INITIAL_VENDEDOR_PASSWORD`, `INITIAL_VENDEDOR_NAME` | Vendedor inicial opcional de `usuarios`. |
+| `USUARIOS_TIMEOUT_MS`, `CATALOGO_TIMEOUT_MS` | Tiempo máximo de espera de las llamadas HTTP entre servicios. |
+
+La creación del administrador y del vendedor iniciales ocurre solo si se informan correo y contraseña en el entorno; no existe una contraseña predeterminada en el código. El registro público siempre asigna el rol `USER`.
+
+En los perfiles locales, las conexiones usan por defecto el usuario `root` sin contraseña para desarrollo con XAMPP/MariaDB; los perfiles `prod` siguen exigiendo las variables de entorno.
+
+Las migraciones Liquibase se ejecutan al iniciar `usuarios`, `catalogo`, `formulario` y `pago`. `auth` ya no tiene base de datos ni migraciones. Para reutilizar los datos de una instalación anterior de `auth`, configure `USUARIOS_DB_URL` con la base antigua de `auth` o mantenga las variables `AUTH_DB_*`; si empieza desde cero, use `gaselvolcan_usuarios`. Realice una copia de seguridad antes de aplicar migraciones sobre datos existentes.
+
+## API de Auth (puerto 9090)
+
+- `POST /auth/registro`: crea una cuenta `USER` a través de `usuarios` y devuelve un JWT.
 
   ```json
   {
@@ -27,46 +70,115 @@ Las migraciones Liquibase agregan automáticamente las columnas de perfil y las 
   }
   ```
 
-- `POST /auth/login`: recibe `correo` y `password`; responde con `token`, `correo`, `nombre` y `rol`.
+- `POST /auth/login`: recibe `correo` y `password`; responde con `token`, `correo`, `nombre`, `telefono`, `direccion` y `rol`.
+- `POST /auth/validar`: recibe `Authorization: Bearer <token>` y responde con `id`, `correo`, `rol` y `expiraEn`. Si el token no es válido responde `401`.
 
-El backend ignora cualquier intento del cliente de asignarse un rol: el registro público siempre crea `USER`.
+El JWT dura una hora e incluye el identificador del usuario, el correo y el rol. No hay renovación automática de token.
 
-## API de Catálogo (puerto 8082)
+## API de Usuarios (puerto 9092)
+
+Todas las rutas públicas requieren JWT de `auth`, salvo las internas, que requieren un token de servicio con rol `SERVICE`.
+
+- `GET /api/usuarios`: lista usuarios. Solo `ADMIN`.
+- `POST /api/usuarios`: crea una cuenta indicando `nombre`, `correo`, `telefono`, `direccion`, `password` y `rol`. Solo `ADMIN`.
+- `GET /api/usuarios/perfil` y `PUT /api/usuarios/perfil`: consulta y actualiza el perfil del usuario autenticado.
+- `GET /api/usuarios/{id}` y `PUT /api/usuarios/{id}`: consulta y actualiza un usuario; el propio usuario o un `ADMIN`.
+- `PATCH /api/usuarios/{id}/rol`: cambia el rol a `USER`, `VENDEDOR` o `ADMIN`. Solo `ADMIN`.
+- `DELETE /api/usuarios/{id}`: elimina una cuenta. Solo `ADMIN`.
+- `POST /api/usuarios/interno/autenticar`: valida credenciales para `auth`.
+- `POST /api/usuarios/interno/registrar`: crea la cuenta solicitada por `auth`.
+
+Un administrador no puede cambiar su propio rol, eliminar su propia cuenta ni dejar el sistema sin al menos un administrador. Las contraseñas se almacenan con BCrypt y nunca se devuelven en las respuestas.
+
+## API de Catálogo (puerto 9091)
 
 - `GET /api/productos` y `GET /api/productos/{id}` son públicos.
-- `POST /api/productos` y `PUT`/`DELETE /api/productos/{id}` requieren `Authorization: Bearer <token>` de un usuario `ADMIN`.
-- Una oferta debe tener precio anterior mayor que el precio actual y un porcentaje de descuento que coincida con esos precios.
+- `POST /api/productos`, `PUT /api/productos/{id}`, `PATCH /api/productos/{id}/stock` y `DELETE /api/productos/{id}` requieren JWT; las operaciones de administración requieren `ADMIN`.
+- `POST /api/pedidos` requiere JWT, recalcula precios y total con el catálogo actual y reserva stock en una transacción.
+- `GET /api/pedidos/mis-pedidos` lista los pedidos del correo autenticado.
+- `GET /api/pedidos/{id}` permite al cliente ver su pedido o a un administrador ver cualquier pedido.
+- `GET /api/pedidos` requiere `ADMIN` o `VENDEDOR`.
+- `PATCH /api/pedidos/{id}/estado` requiere `ADMIN` o `VENDEDOR`. Los estados válidos son `RECIBIDO`, `PREPARANDO`, `DESPACHADO`, `ENTREGADO` y `CANCELADO`.
+- `PATCH /api/pedidos/{id}/pago` es interno y requiere rol `SERVICE`. Lo usa `pago` para marcar o desmarcar el pedido como pagado.
 
-## Pedidos
+La respuesta de un pedido incluye `pagado`, `pagadoEn` y `referenciaPago`. Un pedido pagado no puede cancelarse hasta que se reembolse el pago. Al cancelar un pedido no pagado antes del despacho se restaura el stock.
 
-Todas las rutas de pedidos requieren JWT. Un cliente solo puede consultar sus propios pedidos. Las operaciones administrativas requieren rol `ADMIN`.
+## API de Formulario (puerto 9093)
 
-- `POST /api/pedidos`: crea un pedido usando productos y cantidades. El backend recalcula precios y total con el catálogo actual y reserva el stock en una transacción.
+- `POST /api/formularios`: público; recibe `nombre`, `email`, `asunto` y `mensaje`.
+- `GET /api/formularios`: lista los mensajes; requiere `ADMIN` o `VENDEDOR`.
+- `PATCH /api/formularios/{id}/leido`: marca un mensaje como leído; requiere `ADMIN` o `VENDEDOR`.
+- `DELETE /api/formularios/{id}`: elimina un mensaje; requiere `ADMIN`.
+
+## API de Pago (puerto 9094)
+
+- `POST /api/pagos`: requiere JWT. Body:
 
   ```json
   {
-    "nombreDestinatario": "Ana Pérez",
-    "telefono": "912345678",
-    "direccion": "Calle 1",
-    "productos": [
-      { "productoId": 1, "cantidad": 2 }
-    ]
+    "pedidoId": 1,
+    "metodoPago": "DEBITO"
   }
   ```
 
-- `GET /api/pedidos/mis-pedidos`: lista los pedidos del correo autenticado.
-- `GET /api/pedidos/{id}`: permite al cliente ver su pedido o a un administrador ver cualquier pedido.
-- `GET /api/pedidos`: lista todos los pedidos; solo `ADMIN`.
-- `PATCH /api/pedidos/{id}/estado`: actualiza el estado; solo `ADMIN`. Estados válidos: `RECIBIDO`, `PREPARANDO`, `DESPACHADO`, `ENTREGADO`, `CANCELADO`. Al cancelar antes del despacho, se restaura el stock.
+- `GET /api/pagos/mis-pagos`: lista los pagos del usuario autenticado.
+- `GET /api/pagos/{id}` y `GET /api/pagos/pedido/{pedidoId}`: consulta un pago o el pago de un pedido; el propio cliente o un usuario con rol `ADMIN` o `VENDEDOR`.
+- `GET /api/pagos`: lista todos los pagos; requiere `ADMIN` o `VENDEDOR`.
+- `PATCH /api/pagos/{id}/confirmar`: confirma un pago pendiente; requiere `ADMIN` o `VENDEDOR`.
+- `PATCH /api/pagos/{id}/reembolsar`: reembolsa un pago aprobado; requiere `ADMIN`.
 
-El pedido conserva una copia de nombre, código y precio de cada producto para mantener el historial si el catálogo cambia. Esta API no procesa pagos.
+Métodos aceptados: `EFECTIVO`, `DEBITO`, `CREDITO` y `TRANSFERENCIA`; el valor se acepta sin distinguir mayúsculas de minúsculas. El monto siempre se obtiene desde `catalogo`, nunca desde el cliente. Los pagos electrónicos se aprueban de forma simulada al registrarse; `EFECTIVO` queda `PENDIENTE` hasta que un administrador o vendedor lo confirme. Un pago aprobado marca el pedido como pagado en `catalogo`; un reembolso vuelve a dejar el pedido como no pagado. No se integra una pasarela real ni se almacenan datos de tarjetas.
 
-## Ejecutar
+## Conexión con el frontend React
 
-Desde cada carpeta, configura las variables de entorno requeridas y ejecuta:
+El frontend usa las siguientes variables:
+
+```env
+VITE_AUTH_API_URL=http://localhost:9090
+VITE_CATALOGO_API_URL=http://localhost:9091
+VITE_USUARIO_API_URL=http://localhost:9092
+VITE_FORMULARIO_API_URL=http://localhost:9093
+VITE_PAGO_API_URL=http://localhost:9094
+```
+
+Las pantallas actuales de login y catálogo pueden seguir usando `auth` y `catalogo` sin cambios. Para conectar el panel de usuarios, solicite `GET /api/usuarios` con el token de un administrador. Para conectar el pago, después de crear el pedido con `POST /api/pedidos`, envíe:
+
+```json
+{
+  "pedidoId": 1,
+  "metodoPago": "DEBITO"
+}
+```
+
+a `POST /api/pagos` con el mismo `Authorization: Bearer <token>`. La respuesta incluye `id`, `pedidoId`, `monto`, `metodoPago`, `estado`, `referencia`, `intentos`, `creadoEn` y `actualizadoEn`.
+
+## Ejecución
+
+Antes de iniciar los servicios, compruebe que MySQL/MariaDB esté activo y defina al menos `JWT_SECRET` en la terminal o en la configuración de ejecución de su IDE. Los demás valores tienen defaults locales para XAMPP o se configuran según el entorno.
+
+Configure las variables de entorno de cada servicio y ejecute desde su carpeta:
 
 ```powershell
+cd usuarios
 .\mvnw.cmd spring-boot:run
 ```
 
-Auth escucha en `http://localhost:8081`; Catálogo en `http://localhost:8082`.
+Repita en `auth`, `catalogo`, `formulario` y `pago` en otra terminal. Inicie `usuarios` antes de `auth` y `catalogo` antes de `pago`.
+
+Las pruebas usan H2 en memoria y no requieren MySQL:
+
+```powershell
+cd auth
+.\mvnw.cmd test
+```
+
+La documentación OpenAPI está disponible en `/doc/swagger-ui.html` de cada servicio.
+
+## Seguridad
+
+- Las contraseñas se cifran con BCrypt en `usuarios` y nunca se exponen en respuestas.
+- El registro público solo crea usuarios `USER`; los roles administrativos se asignan con el administrador inicial o con `POST /api/usuarios`.
+- Los endpoints internos de `usuarios` y `catalogo` exigen un token de servicio con rol `SERVICE`.
+- Los errores de autenticación responden `401` y los de autorización `403`.
+- Las consultas de pedidos cargan sus detalles en una sola consulta para evitar el problema N+1.
+- Los clientes JWT y HTTP reutilizan sus componentes y tiempos de espera configurados.

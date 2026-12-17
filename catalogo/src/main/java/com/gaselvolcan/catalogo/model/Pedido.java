@@ -49,6 +49,15 @@ public class Pedido {
     @Column(nullable = false)
     private Long total;
 
+    @Column(nullable = false)
+    private boolean pagado;
+
+    @Column(name = "pagado_en")
+    private LocalDateTime pagadoEn;
+
+    @Column(name = "referencia_pago", length = 64)
+    private String referenciaPago;
+
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn;
 

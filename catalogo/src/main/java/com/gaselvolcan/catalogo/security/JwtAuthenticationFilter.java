@@ -32,20 +32,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String authorization = request.getHeader("Authorization");
 
-        if (authorization != null && authorization.startsWith("Bearer ")) {
-            String token = authorization.substring(7);
+        if (authorization != null && authorization.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
-                Claims claims = jwtService.validar(token);
+                Claims claims = jwtService.validar(authorization.substring(7));
                 String correo = claims.getSubject();
                 String rol = claims.get("rol", String.class);
 
-                if (correo != null && rol != null
-                        && SecurityContextHolder.getContext().getAuthentication() == null) {
+                if (correo != null && !correo.isBlank() && rol != null && !rol.isBlank()) {
                     String nombreRol = rol.toUpperCase(Locale.ROOT);
                     if (nombreRol.startsWith("ROLE_")) {
                         nombreRol = nombreRol.substring(5);
                     }
-
                     var autenticacion = new UsernamePasswordAuthenticationToken(
                             correo,
                             null,
