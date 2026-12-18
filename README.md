@@ -152,22 +152,15 @@ El frontend usa las siguientes variables:
 ```env
 VITE_AUTH_API_URL=http://localhost:9090
 VITE_CATALOGO_API_URL=http://localhost:9091
-VITE_USUARIO_API_URL=http://localhost:9092
+VITE_USUARIOS_API_URL=http://localhost:9092
 VITE_FORMULARIO_API_URL=http://localhost:9093
 VITE_PAGO_API_URL=http://localhost:9094
 VITE_PEDIDO_API_URL=http://localhost:9095
 ```
 
-Las pantallas de login y consulta de productos pueden seguir usando `auth` y `catalogo`. Las llamadas de pedidos (`/api/pedidos/**`) deben apuntar a `pedido` mediante `VITE_PEDIDO_API_URL`. Para conectar el panel de usuarios, solicite `GET /api/usuarios` con el token de un administrador. Para conectar el pago, después de crear el pedido con `POST /api/pedidos` en `pedido`, envíe:
+El frontend React ya está conectado a los seis servicios. Configura estas variables en su archivo `.env.local` y ejecuta `npm run dev` en la carpeta del frontend. El login y registro usan `auth`; el catálogo y la gestión de productos usan `catalogo`; los pedidos se crean y consultan en `pedido`; al confirmar la compra el frontend registra el pago en `pago` y muestra su estado; el perfil y la administración de usuarios usan `usuarios`; los mensajes de contacto usan `formulario`.
 
-```json
-{
-  "pedidoId": 1,
-  "metodoPago": "DEBITO"
-}
-```
-
-a `POST /api/pagos` con el mismo `Authorization: Bearer <token>`. La respuesta incluye `id`, `pedidoId`, `monto`, `metodoPago`, `estado`, `referencia`, `intentos`, `creadoEn` y `actualizadoEn`.
+El panel administrativo del frontend incluye productos, pedidos, pagos, mensajes, usuarios, categorías y reportes. Los pagos en efectivo quedan pendientes hasta que un administrador o vendedor los confirme desde la pestaña de pagos.
 
 ## Colección de Postman
 
