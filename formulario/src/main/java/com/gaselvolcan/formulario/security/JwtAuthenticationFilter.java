@@ -29,21 +29,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
 
-        if (header != null && header.startsWith("Bearer ")) {
+        if (header != null && header.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Claims claims = jwt.validar(header.substring(7));
                 String correo = claims.getSubject();
                 String rol = claims.get("rol", String.class);
 
                 if (correo != null && !correo.isBlank() && rol != null && !rol.isBlank()) {
-                    String autoridad = rol.toUpperCase(Locale.ROOT).startsWith("ROLE_")
-                            ? rol.toUpperCase(Locale.ROOT)
-                            : "ROLE_" + rol.toUpperCase(Locale.ROOT);
+                    String nombreRol = rol.toUpperCase(Locale.ROOT);
+                    if (nombreRol.startsWith("ROLE_")) {
+                        nombreRol = nombreRol.substring(5);
+                    }
                     var auth = new UsernamePasswordAuthenticationToken(
-                            correo, null, List.of(new SimpleGrantedAuthority(autoridad)));
+                            correo, null, List.of(new SimpleGrantedAuthority("ROLE_" + nombreRol)));
                     SecurityContextHolder.getContext().setAuthentication(auth);
-                } else {
-                    SecurityContextHolder.clearContext();
                 }
             } catch (JwtException | IllegalArgumentException error) {
                 SecurityContextHolder.clearContext();

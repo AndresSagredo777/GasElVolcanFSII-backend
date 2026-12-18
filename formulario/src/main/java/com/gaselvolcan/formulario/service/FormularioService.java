@@ -39,16 +39,18 @@ public class FormularioService {
 
     @Transactional
     public MensajeContacto marcarLeido(Long id) {
-        MensajeContacto msg = repository.findById(id)
-                .orElseThrow(() -> new FormularioNoEncontradoException(id));
+        MensajeContacto msg = buscar(id);
         msg.setLeido(true);
-        return repository.save(msg);
+        return msg;
     }
 
     @Transactional
     public void eliminar(Long id) {
-        MensajeContacto msg = repository.findById(id)
+        repository.delete(buscar(id));
+    }
+
+    private MensajeContacto buscar(Long id) {
+        return repository.findById(id)
                 .orElseThrow(() -> new FormularioNoEncontradoException(id));
-        repository.delete(msg);
     }
 }
