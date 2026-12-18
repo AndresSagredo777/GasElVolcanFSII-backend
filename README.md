@@ -169,6 +169,19 @@ Las pantallas de login y consulta de productos pueden seguir usando `auth` y `ca
 
 a `POST /api/pagos` con el mismo `Authorization: Bearer <token>`. La respuesta incluye `id`, `pedidoId`, `monto`, `metodoPago`, `estado`, `referencia`, `intentos`, `creadoEn` y `actualizadoEn`.
 
+## Colección de Postman
+
+La carpeta `postman` contiene:
+
+- `GasElVolcanFSII.postman_collection.json`
+- `GasElVolcanFSII.postman_environment.json`
+
+Importe ambos archivos en Postman, seleccione el entorno `Gas El Volcan - Local` y verifique que `admin_email` y `admin_password` correspondan a una cuenta `ADMIN` existente en `usuarios`. El registro de la colección crea un cliente de prueba con un correo único y los scripts guardan automáticamente los tokens e identificadores necesarios.
+
+Ejecute la colección completa con el Collection Runner. Incluye 43 peticiones de `auth`, `usuarios`, `catalogo`, `pedido`, `pago` y `formulario`, más una carpeta `Seguridad - sin token (401)` cuyas peticiones deben ser rechazadas sin `Authorization`. Los endpoints internos con rol `SERVICE` no se incluyen porque los consumen los propios microservicios.
+
+Las rutas públicas son `POST /auth/login`, `POST /auth/registro`, `GET /api/productos`, `GET /api/productos/{id}` y `POST /api/formularios`. Todas las demás requieren un JWT válido; las peticiones de administración requieren rol `ADMIN` o `VENDEDOR` según corresponda.
+
 ## Ejecución
 
 Antes de iniciar los servicios, compruebe que MySQL/MariaDB esté activo. En producción defina `JWT_SECRET` en la terminal o en la configuración de ejecución de su IDE; el perfil local tiene un valor de desarrollo por defecto. Los demás valores tienen defaults locales para XAMPP o se configuran según el entorno.
